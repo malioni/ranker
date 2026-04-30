@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ranker</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg: #111113;
+            --surface: #1c1c20;
+            --border: #2e2e35;
+            --accent: #7c6ffc;
+            --text: #eeeef0;
+            --muted: #80808a;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100svh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.25rem;
+        }
+
+        .screen { width: 100%; max-width: 440px; display: none; }
+        .screen.active { display: block; }
+
+        .screen-title { font-size: 1.4rem; font-weight: 700; margin-bottom: 0.4rem; }
+        .screen-sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 1.5rem; line-height: 1.5; }
+
+        textarea {
+            width: 100%;
+            min-height: 180px;
+            background: var(--surface);
+            border: 1.5px solid var(--border);
+            border-radius: 10px;
+            color: var(--text);
+            padding: 0.875rem;
+            font-size: 0.95rem;
+            font-family: inherit;
+            resize: vertical;
+            outline: none;
+            transition: border-color 0.15s;
+            line-height: 1.6;
+        }
+        textarea:focus { border-color: var(--accent); }
+        textarea::placeholder { color: var(--muted); }
+
+        .error { color: #f06; font-size: 0.82rem; margin-top: 0.5rem; min-height: 1.2em; }
+
+        .btn {
+            width: 100%;
+            padding: 0.875rem;
+            border-radius: 10px;
+            border: none;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 0.875rem;
+            transition: opacity 0.1s;
+            font-family: inherit;
+        }
+        .btn:active { opacity: 0.8; }
+        .btn-primary { background: var(--accent); color: #fff; }
+        .btn-ghost { background: var(--surface); color: var(--text); border: 1.5px solid var(--border); }
+
+        .progress-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+        .progress-label { font-size: 0.8rem; color: var(--muted); }
+
+        .progress-track {
+            width: 100%;
+            height: 3px;
+            background: var(--border);
+            border-radius: 2px;
+            margin-bottom: 2rem;
+        }
+        .progress-fill {
+            height: 100%;
+            background: var(--accent);
+            border-radius: 2px;
+            transition: width 0.25s ease;
+            width: 0%;
+        }
+
+        .compare-prompt {
+            text-align: center;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            color: var(--muted);
+            margin-bottom: 1rem;
+        }
+
+        .cards { display: flex; flex-direction: column; gap: 0.75rem; }
+
+        .card {
+            padding: 1.5rem 1.25rem;
+            background: var(--surface);
+            border: 1.5px solid var(--border);
+            border-radius: 14px;
+            color: var(--text);
+            font-size: 1.05rem;
+            font-weight: 500;
+            font-family: inherit;
+            cursor: pointer;
+            text-align: center;
+            line-height: 1.4;
+            transition: border-color 0.12s, background 0.12s;
+            word-break: break-word;
+        }
+        .card:hover { border-color: var(--accent); background: #22222a; }
+        .card:active { background: #26263a; }
+
+        .vs-divider {
+            text-align: center;
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            color: var(--muted);
+        }
+
+        .result-item {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            padding: 0.875rem 1rem;
+            background: var(--surface);
+            border-radius: 10px;
+            margin-bottom: 0.5rem;
+        }
+        .result-item.top {
+            background: #1a1830;
+            border: 1.5px solid var(--accent);
+        }
+        .result-rank {
+            font-size: 0.8rem;
+            color: var(--muted);
+            width: 1.75rem;
+            text-align: center;
+            flex-shrink: 0;
+            font-weight: 600;
+        }
+        .result-item.top .result-rank { color: var(--accent); }
+        .result-name { font-size: 0.95rem; }
+    </style>
+</head>
+<body>
+
+<div id="screen-input" class="screen active">
+    <h1 class="screen-title">Rank your options</h1>
+    <p class="screen-sub">One option per line. You'll compare them head-to-head and get a full ranking at the end.</p>
+    <textarea id="options-input" placeholder="Pizza&#10;Sushi&#10;Tacos&#10;Thai food&#10;Burgers" autocomplete="off" spellcheck="false"></textarea>
+    <p class="error" id="input-error"></p>
+    <button class="btn btn-primary" onclick="startRanking()">Start ranking</button>
+</div>
+
+<div id="screen-compare" class="screen">
+    <div class="progress-row">
+        <span class="progress-label" id="progress-label">Comparison 1</span>
+        <span class="progress-label" id="progress-max"></span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    <p class="compare-prompt">Which do you prefer?</p>
+    <div class="cards">
+        <button class="card" id="card-a" onclick="choose('left')"></button>
+        <div class="vs-divider">or</div>
+        <button class="card" id="card-b" onclick="choose('right')"></button>
+    </div>
+</div>
+
+<div id="screen-results" class="screen">
+    <h1 class="screen-title">Your ranking</h1>
+    <p class="screen-sub" id="results-sub"></p>
+    <div id="results-list"></div>
+    <button class="btn btn-ghost" onclick="restart()">Start over</button>
+</div>
+
+<script>
+    let currentResolve = null;
+    let comparisonCount = 0;
+    let maxComparisons = 0;
+
+    function show(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    // Worst-case comparisons for merge sort of n items
+    function worstCase(n) {
+        if (n <= 1) return 0;
+        const mid = Math.floor(n / 2);
+        return worstCase(mid) + worstCase(n - mid) + (n - 1);
+    }
+
+    function startRanking() {
+        const raw = document.getElementById('options-input').value;
+        const options = raw.split('\n').map(s => s.trim()).filter(s => s.length > 0);
+
+        if (options.length < 2) {
+            document.getElementById('input-error').textContent = 'Please enter at least 2 options.';
+            return;
+        }
+        if (options.length > 50) {
+            document.getElementById('input-error').textContent = 'Maximum 50 options.';
+            return;
+        }
+
+        document.getElementById('input-error').textContent = '';
+
+        // Shuffle to avoid input-order bias
+        const shuffled = [...options].sort(() => Math.random() - 0.5);
+        comparisonCount = 0;
+        maxComparisons = worstCase(shuffled.length);
+
+        show('screen-compare');
+        mergeSort(shuffled).then(showResults);
+    }
+
+    function choose(side) {
+        if (currentResolve) {
+            const fn = currentResolve;
+            currentResolve = null;
+            fn(side);
+        }
+    }
+
+    function askUser(a, b) {
+        comparisonCount++;
+        document.getElementById('card-a').textContent = a;
+        document.getElementById('card-b').textContent = b;
+        document.getElementById('progress-label').textContent = `Comparison ${comparisonCount}`;
+        document.getElementById('progress-max').textContent = `of up to ${maxComparisons}`;
+        document.getElementById('progress-fill').style.width =
+            Math.min(100, Math.round((comparisonCount / maxComparisons) * 100)) + '%';
+        return new Promise(resolve => { currentResolve = resolve; });
+    }
+
+    async function mergeSort(arr) {
+        if (arr.length <= 1) return arr;
+        const mid = Math.floor(arr.length / 2);
+        const left = await mergeSort(arr.slice(0, mid));
+        const right = await mergeSort(arr.slice(mid));
+        return mergeLists(left, right);
+    }
+
+    async function mergeLists(left, right) {
+        const result = [];
+        let i = 0, j = 0;
+        while (i < left.length && j < right.length) {
+            const pick = await askUser(left[i], right[j]);
+            // Preferred item goes first (rank 1 = index 0)
+            if (pick === 'left') result.push(left[i++]);
+            else result.push(right[j++]);
+        }
+        while (i < left.length) result.push(left[i++]);
+        while (j < right.length) result.push(right[j++]);
+        return result;
+    }
+
+    function showResults(sorted) {
+        const list = document.getElementById('results-list');
+        list.innerHTML = '';
+        sorted.forEach((name, i) => {
+            const div = document.createElement('div');
+            div.className = 'result-item' + (i === 0 ? ' top' : '');
+            div.innerHTML = `
+                <span class="result-rank">${i + 1}</span>
+                <span class="result-name">${escapeHtml(name)}</span>
+            `;
+            list.appendChild(div);
+        });
+        document.getElementById('results-sub').textContent =
+            `${sorted.length} options ranked in ${comparisonCount} comparison${comparisonCount !== 1 ? 's' : ''}.`;
+        show('screen-results');
+    }
+
+    function escapeHtml(s) {
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function restart() {
+        show('screen-input');
+    }
+</script>
+</body>
+</html>
